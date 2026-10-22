@@ -143,11 +143,11 @@ The broader CCS statistics, model evaluation and optional full GNN workflow use 
    git clone https://github.com/AIRI-Institute/2DMaterialsGraphHull.git
    cd 2DMaterialsGraphHull
    ```
-2. Create a Python virtual environment, activate it and install dependencies:
+2. Create a Python 3.11–3.13 virtual environment, activate it and install dependencies (the example uses Python 3.13):
    ```bash
-   python -m venv .venv
+   python3.13 -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements.txt
+   python -m pip install -r requirements.txt
    ```
 3. Use the [2DMD_at_a_Glance](https://github.com/AIRI-Institute/2DMD_at_a_Glance) project to prepare the `2d-materials-point-defects-all-table` dataset and place it in the `data/` directory. The [CSSLib](https://github.com/AIRI-Institute/CSSLib) library (used to generate and analyze the CCSs themselves) is available separately.
 4. Download datasets to `data/` directory by links below:
@@ -175,7 +175,7 @@ For DFT anchoring, the notebook prefers `data/inference2_ccs-dft-minima.pkl.gz` 
 
 Main packages (see `requirements.txt`):
 
-- Python ≥ 3.11
+- Python `>=3.11,<3.14` (Python 3.13 recommended)
 - Jupyter, Matplotlib, NumPy, Pandas, Plotly, Seaborn
 - PyYAML (reading included phonopy records)
 - PyMatGen (structure manipulation, space-group analysis)
