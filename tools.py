@@ -25,7 +25,7 @@ T_ = np.linspace(0, 2000, 41)
 
 
 def encodeRGB(x):
-    r, g, b = list(map(lambda x: max(0, min(int(x), 255)), re.split('[^\d]+', x)[1: 4]))
+    r, g, b = list(map(lambda x: max(0, min(int(x), 255)), re.split(r'[^\d]+', x)[1: 4]))
     return "#{0:02x}{1:02x}{2:02x}".format(r, g, b)
     
 
@@ -145,6 +145,98 @@ def readVASPresults(data_group, data_subgroup='hs', return_neat_elements=False):
     return RESULT
 
 
+def dft_results_from_inference(inference, neat_elements=None, dft_record=None):
+    """Read per-configuration DFT energies aligned to inference-table IDs.
+
+    Use an existing formation_energy_per_atom column in eV/atom when present.
+    Otherwise, join the supplied relaxed-energy text record by full configuration
+    ID and convert its eV/cell values using the supplied elemental references.
+    Configurations without DFT results are excluded from the returned table.
+    """
+    required = ['formula', 'formula_str', 'natoms']
+    missing = set(required).difference(inference.columns)
+    if missing or not inference.index.is_unique or inference.index.hasnans:
+        raise ValueError(f'Unique inference IDs and columns {required} are required; missing: {sorted(missing)}')
+    if not inference.index.astype(str).is_unique:
+        raise ValueError('Inference IDs must remain unique when converted to strings')
+    if not inference['formula'].map(lambda value: isinstance(value, dict)).all():
+        raise ValueError('Inference formulas must be element-count dictionaries')
+
+    records, references = {}, {}
+    if 'formation_energy_per_atom' in inference:
+        energies = inference['formation_energy_per_atom'].to_numpy(dtype=float)
+        if np.isinf(energies).any():
+            raise ValueError('DFT formation energies must be finite or missing')
+        result = inference.loc[~np.isnan(energies), required].copy()
+        energies = energies[~np.isnan(energies)]
+        source = 'inference.formation_energy_per_atom (eV/atom)'
+    else:
+        if dft_record is None or neat_elements is None:
+            raise ValueError('The inference table has no DFT formation_energy_per_atom column; '
+                             'supply the per-configuration DFT record and elemental references')
+        if ('relaxed_energy_pa' not in neat_elements
+                or set(unique_elements).difference(neat_elements.index)):
+            raise ValueError('Elemental references require W, Mo, Se, S and relaxed_energy_pa in eV/atom')
+        for element in unique_elements:
+            values = np.asarray(neat_elements.loc[element, 'relaxed_energy_pa'], dtype=float)
+            if not np.isfinite(values).all():
+                raise ValueError(f'Nonfinite elemental reference for {element}')
+            references[element] = float(values.min())
+        with open(dft_record) as stream:
+            for line_number, line in enumerate(stream, 1):
+                parts = line.split()
+                if not parts or parts[0] == 'structure':
+                    continue
+                try:
+                    formula = dict((e, int(n)) for e, n in re.findall(r'([A-Z][a-z]?)(\d+)', parts[0]))
+                    if ''.join(f'{e}{n}' for e, n in formula.items()) != parts[0] or set(formula).difference(elements):
+                        raise ValueError('invalid composition label')
+                    if not re.fullmatch(r'i\d+', parts[1]) or not re.fullmatch(r'w\d+', parts[2]):
+                        raise ValueError('invalid configuration ID or weight')
+                    weight, energy = int(parts[2][1:]), float(parts[-2])
+                    physical = dict((e, int(n)) for e, n in (re.fullmatch(r'(W|Mo|Se|S)(\d+)', p).groups()
+                                                           for p in parts[3:-2]))
+                    if (not physical or weight <= 0 or not np.isfinite(energy)
+                            or physical != {e: n for e, n in formula.items() if e in unique_elements and n}):
+                        raise ValueError('inconsistent composition, weight or energy')
+                except (ValueError, IndexError, AttributeError) as exc:
+                    raise ValueError(f'Invalid DFT record at line {line_number}: {line.strip()}') from exc
+                key = '_'.join(parts[:3])
+                if key in records:
+                    raise ValueError(f'Duplicate DFT configuration ID: {key}')
+                records[key] = formula, weight, energy
+        result = inference.loc[inference.index.astype(str).isin(records), required].copy()
+        energies = []
+        for index, row in result.iterrows():
+            formula, weight, energy = records[str(index)]
+            if any(row['formula'].get(e, 0) != formula.get(e, 0) for e in elements):
+                raise ValueError(f'DFT and inference compositions disagree for {index}')
+            if 'weight' in inference and inference.loc[index, 'weight'] != weight:
+                raise ValueError(f'DFT and inference weights disagree for {index}')
+            n_atoms = sum(formula.get(e, 0) for e in unique_elements)
+            if n_atoms <= 0 or row['natoms'] != n_atoms:
+                raise ValueError(f'DFT and inference atom counts disagree for {index}')
+            energies.append((energy - sum(formula.get(e, 0) * references[e] for e in unique_elements)) / n_atoms)
+        source = str(dft_record)
+
+    if result.empty:
+        raise ValueError('No calculated DFT configurations match the inference-table IDs')
+    if not np.isfinite(energies).all():
+        raise ValueError('DFT formation energies must be finite')
+    for index, row in result.iterrows():
+        counts = np.array([row['formula'].get(e, 0) for e in elements], dtype=float)
+        n_atoms = sum(row['formula'].get(e, 0) for e in unique_elements)
+        if (not np.isfinite(counts).all() or (counts < 0).any() or (counts != np.floor(counts)).any()
+                or n_atoms <= 0 or row['natoms'] != n_atoms or pd.isna(row['formula_str'])):
+            raise ValueError(f'Invalid inference composition or atom count for {index}')
+    result['nelements'] = result['formula'].apply(lambda f: sum(f.get(e, 0) > 0 for e in unique_elements))
+    result['formation_energy_per_atom'] = energies
+    result.attrs['dft_source'] = source
+    if references:
+        result.attrs['elemental_reference_eV_atom'] = references
+    return result
+
+
 def DefineItemPart(item_index, train_index, val_index, test_index):
     if item_index in train_index:
         return 'train'
@@ -169,7 +261,7 @@ def DefineParts(result, space_sym_limit=8, random_state=0):
 
 
 def spaceGroupConventional(sg):
-    sg = re.sub('-[\d]', lambda x: '\\bar{' + x.group()[1:] + '}', sg)
+    sg = re.sub(r'-[\d]', lambda x: '\\bar{' + x.group()[1:] + '}', sg)
     return f'${sg}$'
 
 
