@@ -209,13 +209,17 @@ e.g., a model named `allegro_random_2dmd-ldc` refers to the *Allegro* architectu
 
 If you use this work, please cite the accompanying paper:
 
-```
-@article{10.1088/2053-1583/aeb142,
-  title={Combined DFT/GNN analysis of compositional disorder and defects in MeX2 (Me = Mo, W; X = S, Se) monolayers},
-  author={Eremin, Roman A. and Krautsou, Aliaksei V. and Humonen, Innokentiy S. and Ryabov, Alexander A. and Khrabrov, Kuzma A. and Dembitskiy, Artem D. and Solovykh, Alexander A. and Antropov, Aleksandr S. and Efimov, Albert R. and Novoselov, Kostya S. and Budennyy, Semen A.},
-  journal={2D Materials},
-  url={http://iopscience.iop.org/article/10.1088/2053-1583/aeb142},
-  year={2026}
+```bibtex
+@article{Eremin2026DFTGNN,
+  title   = {Combined {DFT/GNN} analysis of compositional disorder and defects in {MeX$_2$} ({Me} = {Mo}, {W}; {X} = {S}, {Se}) monolayers},
+  author  = {Eremin, Roman A and Krautsou, Aliaksei V and Humonen, Innokentiy S and Ryabov, Alexander A and Khrabrov, Kuzma A and Dembitskiy, Artem D and Solovykh, Aleksandr A and Antropov, Aleksandr S and Efimov, Albert R and Novoselov, Kostya S and Budennyy, Semen A},
+  journal = {2D Materials},
+  year    = {2026},
+  volume  = {13},
+  number  = {4},
+  pages   = {045025},
+  doi     = {10.1088/2053-1583/aeb142},
+  url     = {https://doi.org/10.1088/2053-1583/aeb142}
 }
 ```
 
